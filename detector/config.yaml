@@ -7,6 +7,10 @@ baseline_recalc_interval_seconds: 60
 baseline_min_samples: 10
 baseline_floor_mean: 0.1
 baseline_floor_stddev: 0.1
+baseline_floor_error_rate: 0.01
+baseline_floor_error_stddev: 0.01
+baseline_max_tracked_ips: 1000
+baseline_ip_ttl_seconds: 3600
 
 # Anomaly detection thresholds
 zscore_threshold: 3.0
@@ -14,6 +18,7 @@ rate_multiplier_threshold: 5.0
 
 # Error surge settings
 error_surge_multiplier: 3.0
+error_surge_min_requests: 10
 error_tightened_zscore: 2.0
 error_tightened_multiplier: 3.0
 
