@@ -188,6 +188,7 @@ class Unbanner:
                     temp_file.flush()
                     os.fsync(temp_file.fileno())
                 os.replace(temp_path, self.state_file)
+                return True
             except OSError as error:
                 print(f"[unbanner] Failed to persist ban state: {error}")
                 if temp_path and os.path.exists(temp_path):
@@ -195,6 +196,7 @@ class Unbanner:
                         os.unlink(temp_path)
                     except OSError:
                         pass
+                return False
 
     def get_next_duration(self, ip: str) -> int:
         """Return the next backoff duration without changing stored history."""
@@ -208,7 +210,11 @@ class Unbanner:
         ip = self._valid_ip(ip)
         now = time.time()
         with self.lock:
-            count = self.ban_counts.get(ip, 0)
+            previous_count = self.ban_counts.get(ip)
+            previous_last_seen = self.last_seen.get(ip)
+            previous_active = self.active_bans.get(ip)
+
+            count = previous_count or 0
             self.ban_counts[ip] = count + 1
             self.ban_counts.move_to_end(ip)
             self.last_seen[ip] = now
@@ -219,14 +225,36 @@ class Unbanner:
                 else self.schedule[-1]
             )
             unban_at = None if duration == -1 else now + duration
-            self.active_bans[ip] = {
+            active_state = {
                 "banned_at": now,
                 "unban_at": unban_at,
                 "duration": duration,
             }
+            self.active_bans[ip] = active_state
             self.active_bans.move_to_end(ip)
 
-        self._persist_state()
+        if not self._persist_state():
+            # A firewall ban without a durable expiry record can become
+            # permanent after a restart. Roll the in-memory registration back
+            # and let the caller remove the just-created firewall rule.
+            with self.lock:
+                if self.active_bans.get(ip) == active_state:
+                    if previous_active is None:
+                        self.active_bans.pop(ip, None)
+                    else:
+                        self.active_bans[ip] = previous_active
+                if previous_count is None:
+                    self.ban_counts.pop(ip, None)
+                else:
+                    self.ban_counts[ip] = previous_count
+                if previous_last_seen is None:
+                    self.last_seen.pop(ip, None)
+                else:
+                    self.last_seen[ip] = previous_last_seen
+            raise RuntimeError(
+                f"Could not persist ban schedule for {ip}; firewall ban must be rolled back"
+            )
+
         if duration == -1:
             print(f"[unbanner] {ip} is permanently banned (ban #{count + 1})")
             self.audit_logger.log(
@@ -277,8 +305,7 @@ class Unbanner:
                 continue
 
             if self.detector is not None:
-                self.detector.clear_flagged(ip)
-            with self.lock:
+                with self.lock:
                 current = self.active_bans.get(ip)
                 if current != state:
                     continue
@@ -286,7 +313,22 @@ class Unbanner:
                 self.last_seen[ip] = now
                 if ip in self.ban_counts:
                     self.ban_counts.move_to_end(ip)
-            self._persist_state()
+
+            if not self._persist_state():
+                # Disk still says the IP is banned. Reinstate the runtime
+                # record and firewall rule so a restart cannot diverge.
+                with self.lock:
+                    self.active_bans[ip] = state
+                    self.active_bans.move_to_end(ip)
+                if not self.blocker.restore_ban(ip, state["banned_at"]):
+                    print(
+                        f"[unbanner] CRITICAL: state write and firewall restore "
+                        f"failed for {ip}; manual inspection is required"
+                    )
+                continue
+
+            if self.detector is not None:
+                self.detector.clear_flagged(ip)
 
             duration = state["duration"]
             self.notifier.send_unban_alert(ip, duration)
