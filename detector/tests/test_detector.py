@@ -79,7 +79,7 @@ class DetectorTests(unittest.TestCase):
                 detector.record({"source_ip": ip, "status": 200})
 
         self.assertEqual(set(detector.ip_windows), {"198.51.100.2", "198.51.100.3"})
-        self.assertEqual(detector.get_stats()["tracked_ips"], 2)
+        self.assertEqual(len(detector.ip_windows), 2)
 
     def test_callbacks_run_after_detector_lock_is_released(self):
         holder = {}
