@@ -41,9 +41,6 @@ def main():
     )
 
     def process_ip_anomaly(ip: str, rate: float, mean: float, condition: str):
-        duration = unbanner.get_next_duration(ip)
-        duration_text = "permanent" if duration == -1 else f"{duration}s"
-
         print(f"[main] IP anomaly: {ip} | {condition}")
         if not blocker.ban(ip):
             return
