@@ -49,6 +49,15 @@ class BlockerTests(unittest.TestCase):
             self.assertFalse(blocker.ban("192.0.2.20"))
             run.assert_not_called()
 
+    def test_unban_does_not_treat_iptables_errors_as_success(self):
+        with patch.object(self.blocker, "_run") as run:
+            run.return_value = subprocess.CompletedProcess(
+                [], 4, "", "permission denied"
+            )
+            self.blocker.banned_ips["192.0.2.10"] = 123.0
+            self.assertFalse(self.blocker.unban("192.0.2.10"))
+            self.assertTrue(self.blocker.is_banned("192.0.2.10"))
+
     def test_unban_deletes_only_from_dedicated_chain(self):
         with patch.object(self.blocker, "_run") as run:
             run.side_effect = [
