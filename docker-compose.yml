@@ -11,6 +11,8 @@ volumes:
     driver: local
   nextcloud-data:
     driver: local
+  detector-state:
+    driver: local
 
 services:
   nextcloud:
@@ -48,6 +50,7 @@ services:
       - NET_ADMIN
     volumes:
       - HNG-nginx-logs:/var/log/nginx:ro
+      - detector-state:/var/lib/detector
     depends_on:
       - nginx
     environment:
