@@ -115,6 +115,44 @@ class UnbannerTests(unittest.TestCase):
                 saved = json.load(state_file)
             self.assertTrue(saved["entries"]["192.0.2.20"]["active"])
 
+    def test_persistence_failure_rolls_back_new_ban_registration(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state_path = os.path.join(directory, "ban_state.json")
+            unbanner = Unbanner(
+                make_config(state_path),
+                FakeBlocker(),
+                FakeDetector(),
+                FakeNotifier(),
+                FakeAudit(),
+            )
+            from unittest.mock import patch
+            with patch("unbanner.os.replace", side_effect=OSError("disk full")):
+                with self.assertRaises(RuntimeError):
+                    unbanner.register_ban("192.0.2.40")
+
+            self.assertNotIn("192.0.2.40", unbanner.active_bans)
+            self.assertNotIn("192.0.2.40", unbanner.ban_counts)
+            self.assertFalse(os.path.exists(state_path))
+
+    def test_persistence_failure_does_not_complete_firewall_unban(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state_path = os.path.join(directory, "ban_state.json")
+            blocker = FakeBlocker()
+            detector = FakeDetector()
+            unbanner = Unbanner(
+                make_config(state_path), blocker, detector, FakeNotifier(), FakeAudit()
+            )
+            unbanner.register_ban("192.0.2.50")
+            blocker.fail_unban = False
+            active = unbanner.active_bans["192.0.2.50"]
+            from unittest.mock import patch
+            with patch.object(unbanner, "_persist_state", return_value=False):
+                unbanner.process_active_bans(now=active["unban_at"] + 1)
+
+            self.assertIn("192.0.2.50", unbanner.active_bans)
+            self.assertIn("192.0.2.50", blocker.banned)
+            self.assertEqual(detector.cleared, [])
+
     def test_permanent_ban_has_no_unban_deadline(self):
         with tempfile.TemporaryDirectory() as directory:
             state_path = os.path.join(directory, "ban_state.json")
