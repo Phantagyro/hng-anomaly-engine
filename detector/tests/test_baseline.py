@@ -72,6 +72,14 @@ class BaselineTests(unittest.TestCase):
         self.assertEqual(baseline.per_second_counts[0], (141, 0))
         self.assertEqual(baseline.per_second_counts[-1], (200, 1))
 
+    def test_baseline_recalculates_as_soon_as_minimum_samples_exist(self):
+        baseline = Baseline(make_config(baseline_recalc_interval_seconds=60))
+        for second in (100, 101, 102):
+            baseline.record_request(second, False, "198.51.100.10")
+
+        self.assertEqual(baseline.last_recalc, 102)
+        self.assertAlmostEqual(baseline.get()["mean"], 1.0)
+
     def test_ip_tracking_is_capped(self):
         baseline = Baseline(make_config(baseline_max_tracked_ips=1))
         baseline.record_request(100, False, "198.51.100.10")
