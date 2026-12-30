@@ -39,10 +39,15 @@ def tail_log(log_file, callback, retry_delay=1, stop_event=None):
                 bufsize=1,
             )
 
-            for line in process.stdout:
-                if stop_event and stop_event.is_set():
+            while stop_event is None or not stop_event.is_set():
+                # Bound each read instead of loading an arbitrarily large line
+                # into memory before checking its size.
+                line = process.stdout.readline(MAX_LOG_LINE_BYTES + 1)
+                if not line:
                     break
-                if len(line.encode("utf-8", errors="replace")) > MAX_LOG_LINE_BYTES:
+                if len(line) > MAX_LOG_LINE_BYTES:
+                    while line and not line.endswith("\\n"):
+                        line = process.stdout.readline(MAX_LOG_LINE_BYTES + 1)
                     print("[monitor] Skipping oversized log entry", flush=True)
                     continue
 
