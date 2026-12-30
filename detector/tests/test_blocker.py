@@ -58,6 +58,14 @@ class BlockerTests(unittest.TestCase):
             self.assertFalse(self.blocker.unban("192.0.2.10"))
             self.assertTrue(self.blocker.is_banned("192.0.2.10"))
 
+    def test_missing_iptables_executable_fails_without_crashing(self):
+        with patch.object(self.blocker, "_run", side_effect=FileNotFoundError("iptables")):
+            self.assertFalse(self.blocker.ban("192.0.2.30"))
+            self.assertFalse(self.blocker.restore_ban("192.0.2.30", 123.0))
+            self.blocker.banned_ips["192.0.2.30"] = 123.0
+            self.assertFalse(self.blocker.unban("192.0.2.30"))
+            self.assertTrue(self.blocker.is_banned("192.0.2.30"))
+
     def test_unban_deletes_only_from_dedicated_chain(self):
         with patch.object(self.blocker, "_run") as run:
             run.side_effect = [
