@@ -1,11 +1,19 @@
 """
-blocker.py - Manages iptables DROP rules for anomalous IPs.
-Adds rules immediately on ban, removes them on unban.
+blocker.py - Manages HNG_ANOMALY iptables rules.
+
+The detector owns only its dedicated chain. It never inserts or deletes
+per-IP rules directly in INPUT, so unban operations cannot remove unrelated
+administrator or application firewall rules.
 """
 
+import ipaddress
 import subprocess
 import time
 from threading import Lock
+
+
+CHAIN = "HNG_ANOMALY"
+COMMAND_TIMEOUT_SECONDS = 5
 
 
 class Blocker:
@@ -13,43 +21,96 @@ class Blocker:
         self.banned_ips = {}
         self.lock = Lock()
 
+    @staticmethod
+    def _run(args, *, check=True):
+        return subprocess.run(
+            args,
+            check=check,
+            capture_output=True,
+            text=True,
+            timeout=COMMAND_TIMEOUT_SECONDS,
+        )
+
+    @staticmethod
+    def _validate_ip(ip: str) -> str:
+        # Accept only individual IPv4/IPv6 addresses, never CIDR ranges.
+        return str(ipaddress.ip_address(ip))
+
+    def _ensure_chain(self):
+        # Creating an existing chain returns non-zero; inspect the result
+        # rather than treating that expected case as a fatal error.
+        result = self._run(["iptables", "-N", CHAIN], check=False)
+        if result.returncode != 0:
+            existing = self._run(["iptables", "-S", CHAIN], check=False)
+            if existing.returncode != 0:
+                raise RuntimeError(
+                    f"Unable to create or inspect {CHAIN}: "
+                    f"{result.stderr.strip() or existing.stderr.strip()}"
+                )
+
+        jump = self._run(["iptables", "-C", "INPUT", "-j", CHAIN], check=False)
+        if jump.returncode != 0:
+            self._run(["iptables", "-I", "INPUT", "1", "-j", CHAIN])
+
     def ban(self, ip: str):
-        """Add iptables DROP rule for the given IP."""
+        """Add a DROP rule for one validated address to the dedicated chain."""
+        try:
+            address = self._validate_ip(ip)
+        except ValueError:
+            return False
+
         with self.lock:
-            if ip in self.banned_ips:
+            if address in self.banned_ips:
                 return False
             try:
-                subprocess.run(
-                    ["iptables", "-I", "INPUT", "-s", ip, "-j", "DROP"],
-                    check=True,
-                    capture_output=True,
+                self._ensure_chain()
+                exists = self._run(
+                    ["iptables", "-C", CHAIN, "-s", address, "-j", "DROP"],
+                    check=False,
                 )
-                self.banned_ips[ip] = time.time()
-                print(f"[blocker] Banned IP: {ip}")
+                if exists.returncode != 0:
+                    self._run(
+                        ["iptables", "-A", CHAIN, "-s", address, "-j", "DROP"]
+                    )
+                self.banned_ips[address] = time.time()
+                print(f"[blocker] Banned IP: {address}")
                 return True
-            except subprocess.CalledProcessError as e:
-                print(f"[blocker] Failed to ban {ip}: {e.stderr.decode()}")
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired, RuntimeError) as e:
+                print(f"[blocker] Failed to ban {address}: {e}")
                 return False
 
     def unban(self, ip: str):
-        """Remove iptables DROP rule for the given IP."""
+        """Remove only this address's rule from the dedicated chain."""
+        try:
+            address = self._validate_ip(ip)
+        except ValueError:
+            return False
+
         with self.lock:
             try:
-                subprocess.run(
-                    ["iptables", "-D", "INPUT", "-s", ip, "-j", "DROP"],
-                    check=True,
-                    capture_output=True,
+                exists = self._run(
+                    ["iptables", "-C", CHAIN, "-s", address, "-j", "DROP"],
+                    check=False,
                 )
-                self.banned_ips.pop(ip, None)
-                print(f"[blocker] Unbanned IP: {ip}")
+                if exists.returncode != 0:
+                    self.banned_ips.pop(address, None)
+                    return True
+
+                self._run(["iptables", "-D", CHAIN, "-s", address, "-j", "DROP"])
+                self.banned_ips.pop(address, None)
+                print(f"[blocker] Unbanned IP: {address}")
                 return True
-            except subprocess.CalledProcessError as e:
-                print(f"[blocker] Failed to unban {ip}: {e.stderr.decode()}")
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
+                print(f"[blocker] Failed to unban {address}: {e}")
                 return False
 
     def is_banned(self, ip: str) -> bool:
+        try:
+            address = self._validate_ip(ip)
+        except ValueError:
+            return False
         with self.lock:
-            return ip in self.banned_ips
+            return address in self.banned_ips
 
     def get_banned(self) -> dict:
         with self.lock:
