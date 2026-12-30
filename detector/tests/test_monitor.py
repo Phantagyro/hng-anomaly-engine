@@ -6,7 +6,7 @@ from monitor import parse_line, tail_log
 
 VALID = (
     '{"source_ip":"192.0.2.10","timestamp":"2026-12-31T10:00:00Z",'
-    '"method":"GET","path":"/","status":200,"response_size":128}\\n'
+    '"method":"GET","path":"/","status":200,"response_size":128}\n'
 )
 
 
@@ -21,7 +21,7 @@ class FakeStream:
         if size is None or size < 0:
             size = len(self.buffer)
         boundary = min(size, len(self.buffer))
-        newline = self.buffer.find("\\n", 0, boundary)
+        newline = self.buffer.find("\n", 0, boundary)
         end = newline + 1 if newline >= 0 else boundary
         result = self.buffer[:end]
         self.buffer = self.buffer[end:]
@@ -104,7 +104,7 @@ class MonitorParseTests(unittest.TestCase):
         self.assertTrue(all(process.stdout.closed for process in processes))
 
     def test_monitor_skips_oversized_line_without_parsing_it(self):
-        processes = [FakeProcess([VALID, "x" * 70000 + "\\n"], 0)]
+        processes = [FakeProcess([VALID, "x" * 70000 + "\n"], 0)]
         stop_event = StopAfterRetries(stop_after=1)
         parsed_entries = []
 
