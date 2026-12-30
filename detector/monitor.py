@@ -46,7 +46,7 @@ def tail_log(log_file, callback, retry_delay=1, stop_event=None):
                 if not line:
                     break
                 if len(line) > MAX_LOG_LINE_BYTES:
-                    while line and not line.endswith("\\n"):
+                    while line and not line.endswith("\n"):
                         line = process.stdout.readline(MAX_LOG_LINE_BYTES + 1)
                     print("[monitor] Skipping oversized log entry", flush=True)
                     continue
