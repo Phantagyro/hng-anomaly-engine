@@ -45,7 +45,17 @@ def main():
         if not blocker.ban(ip):
             return
 
-        duration = unbanner.register_ban(ip)
+        try:
+            duration = unbanner.register_ban(ip)
+        except Exception as error:
+            # Never leave a firewall rule active without a durable unban record.
+            if not blocker.unban(ip):
+                print(
+                    f"[main] CRITICAL: could not roll back firewall ban for {ip} "
+                    f"after persistence failure: {error}"
+                )
+            raise
+
         duration_text = "permanent" if duration == -1 else f"{duration}s"
         notifier.send_ban_alert(ip, rate, mean, condition, duration_text)
         audit_logger.log(
