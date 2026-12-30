@@ -100,7 +100,7 @@ The detector creates and manages a dedicated `HNG_ANOMALY` iptables chain. It do
 
 ## Development status
 
-This is an active prototype. Further work includes automated CI, persistent ban state, broader state limits, robust monitoring and controlled integration tests.
+This is an active prototype. The current development branch adds persistent ban recovery, bounded runtime queues, per-IP state expiry, an iterative log monitor and a Python unit-test workflow. Live firewall, Docker and reverse-proxy integration tests are still required before production use.
 
 ## Technical write-up
 
