@@ -5,7 +5,6 @@ Loads config, initializes all components, and starts the main loop.
 
 import yaml
 import time
-import os
 from monitor import tail_log
 from baseline import Baseline
 from detector import Detector
@@ -75,10 +74,9 @@ def main():
 
     def handle_entry(entry: dict):
         """Process each parsed log entry."""
-        print(f"[main] Entry: {entry['source_ip']}")
         now = time.time()
         is_error = entry["status"] >= 400
-        baseline.record_request(now, is_error)
+        baseline.record_request(now, is_error, entry["source_ip"])
         detector.record(entry)
 
     print(f"[main] Monitoring: {log_file}")
