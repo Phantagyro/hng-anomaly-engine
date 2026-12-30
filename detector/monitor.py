@@ -67,7 +67,7 @@ def tail_log(log_file, callback, retry_delay=1, stop_event=None):
                     flush=True,
                 )
 
-        except (OSError, subprocess.SubprocessError) as error:
+        except Exception as error:
             print(f"[monitor] Tail process error: {error}", flush=True)
         finally:
             if process is not None:
