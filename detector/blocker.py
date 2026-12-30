@@ -33,8 +33,12 @@ class Blocker:
 
     @staticmethod
     def _validate_ip(ip: str) -> str:
-        # Accept only individual IPv4/IPv6 addresses, never CIDR ranges.
-        return str(ipaddress.ip_address(ip))
+        # This implementation uses iptables, not ip6tables. Reject IPv6 and
+        # CIDR ranges rather than silently failing or applying a partial policy.
+        address = ipaddress.ip_address(ip)
+        if address.version != 4:
+            raise ValueError("Only IPv4 addresses are supported by iptables blocker")
+        return str(address)
 
     def _ensure_chain(self):
         # Creating an existing chain returns non-zero; inspect the result
