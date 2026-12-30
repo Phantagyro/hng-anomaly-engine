@@ -87,7 +87,7 @@ class Blocker:
                     )
                 self.banned_ips[address] = float(banned_at)
                 return True
-            except (subprocess.CalledProcessError, subprocess.TimeoutExpired, RuntimeError) as e:
+            except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired, RuntimeError) as e:
                 print(f"[blocker] Failed to restore ban for {address}: {e}")
                 return False
 
@@ -153,7 +153,7 @@ class Blocker:
                 self.banned_ips.pop(address, None)
                 print(f"[blocker] Unbanned IP: {address}")
                 return True
-            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
+            except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
                 print(f"[blocker] Failed to unban {address}: {e}")
                 return False
 
