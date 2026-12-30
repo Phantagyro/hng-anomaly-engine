@@ -7,6 +7,21 @@ baseline_recalc_interval_seconds: 60
 baseline_min_samples: 10
 baseline_floor_mean: 0.1
 baseline_floor_stddev: 0.1
+baseline_floor_error_rate: 0.01
+baseline_floor_error_stddev: 0.01
+baseline_max_tracked_ips: 1000
+baseline_ip_ttl_seconds: 3600
+
+# Runtime reliability and bounded state
+max_tracked_ips: 10000
+ip_state_ttl_seconds: 3600
+max_active_bans: 1000
+ban_state_file: "/var/lib/detector/ban_state.json"
+ban_history_max_entries: 10000
+ban_history_ttl_seconds: 2592000
+unban_check_interval_seconds: 5
+notification_queue_size: 1000
+event_queue_size: 1000
 
 # Anomaly detection thresholds
 zscore_threshold: 3.0
@@ -14,6 +29,7 @@ rate_multiplier_threshold: 5.0
 
 # Error surge settings
 error_surge_multiplier: 3.0
+error_surge_min_requests: 10
 error_tightened_zscore: 2.0
 error_tightened_multiplier: 3.0
 
@@ -34,7 +50,8 @@ slack_webhook_url: "${SLACK_WEBHOOK_URL}"
 log_file: "/var/log/nginx/hng-access.log"
 audit_log_file: "/var/log/detector/audit.log"
 
-# Dashboard settings
-dashboard_host: "0.0.0.0"
+# Dashboard: bind to loopback. Expose it through an authenticated,
+# TLS-terminating reverse proxy or a private access network only.
+dashboard_host: "127.0.0.1"
 dashboard_port: 8080
 dashboard_refresh_seconds: 3

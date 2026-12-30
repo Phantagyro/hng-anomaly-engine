@@ -6,20 +6,26 @@ from monitor import parse_line, tail_log
 
 VALID = (
     '{"source_ip":"192.0.2.10","timestamp":"2026-12-31T10:00:00Z",'
-    '"method":"GET","path":"/","status":200,"response_size":128}'
+    '"method":"GET","path":"/","status":200,"response_size":128}\n'
 )
 
 
 class FakeStream:
     def __init__(self, lines):
-        self.lines = iter(lines)
+        self.buffer = "".join(lines)
         self.closed = False
 
-    def __iter__(self):
-        return self
-
-    def __next__(self):
-        return next(self.lines)
+    def readline(self, size=-1):
+        if not self.buffer:
+            return ""
+        if size is None or size < 0:
+            size = len(self.buffer)
+        boundary = min(size, len(self.buffer))
+        newline = self.buffer.find("\n", 0, boundary)
+        end = newline + 1 if newline >= 0 else boundary
+        result = self.buffer[:end]
+        self.buffer = self.buffer[end:]
+        return result
 
     def close(self):
         self.closed = True
@@ -96,6 +102,23 @@ class MonitorParseTests(unittest.TestCase):
         self.assertEqual(len(parsed_entries), 1)
         self.assertEqual(parsed_entries[0]["source_ip"], "192.0.2.10")
         self.assertTrue(all(process.stdout.closed for process in processes))
+
+    def test_monitor_skips_oversized_line_without_parsing_it(self):
+        processes = [FakeProcess([VALID, "x" * 70000 + "\n"], 0)]
+        stop_event = StopAfterRetries(stop_after=1)
+        parsed_entries = []
+
+        with patch("monitor.os.path.exists", return_value=True), patch(
+            "monitor.subprocess.Popen", side_effect=processes
+        ):
+            tail_log(
+                "/tmp/test-access.log",
+                parsed_entries.append,
+                retry_delay=0,
+                stop_event=stop_event,
+            )
+
+        self.assertEqual(len(parsed_entries), 1)
 
 
 if __name__ == "__main__":
