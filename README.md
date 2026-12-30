@@ -62,6 +62,17 @@ curl -I http://127.0.0.1:8080
 
 The dashboard endpoint should only be reachable locally unless you have configured a protected proxy.
 
+## Running unit tests
+
+The unit tests use Python's standard library and mock firewall commands. From the repository root:
+
+```bash
+cd detector
+python -m unittest discover -s tests -v
+```
+
+These tests do not modify the host firewall or replace integration tests in a disposable Linux VM.
+
 ## Detection and baseline behavior
 
 - The global baseline uses a rolling per-second request count. Quiet seconds are included as zero-count samples instead of being omitted.
