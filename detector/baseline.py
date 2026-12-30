@@ -218,7 +218,12 @@ class Baseline:
 
             self._record_ip_request(source_ip, second)
 
-            if self.last_recalc is None or second - self.last_recalc >= self.recalc_interval:
+            has_enough_samples = len(self.per_second_counts) >= self.min_samples
+            is_due = (
+                self.last_recalc is None
+                or second - self.last_recalc >= self.recalc_interval
+            )
+            if has_enough_samples and is_due:
                 self.last_recalc = second
                 self._recalculate()
 
