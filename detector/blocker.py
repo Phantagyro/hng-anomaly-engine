@@ -55,8 +55,12 @@ class Blocker:
                 )
 
         jump = self._run(["iptables", "-C", "INPUT", "-j", CHAIN], check=False)
-        if jump.returncode != 0:
+        if jump.returncode == 1:
             self._run(["iptables", "-I", "INPUT", "1", "-j", CHAIN])
+        elif jump.returncode != 0:
+            raise RuntimeError(
+                f"Unable to inspect INPUT jump for {CHAIN}: {jump.stderr.strip()}"
+            )
 
     def restore_ban(self, ip: str, banned_at: float) -> bool:
         """Restore an active persisted ban, recreating its rule if necessary."""
@@ -72,9 +76,14 @@ class Blocker:
                     ["iptables", "-C", CHAIN, "-s", address, "-j", "DROP"],
                     check=False,
                 )
-                if exists.returncode != 0:
+                if exists.returncode == 1:
                     self._run(
                         ["iptables", "-A", CHAIN, "-s", address, "-j", "DROP"]
+                    )
+                elif exists.returncode != 0:
+                    raise RuntimeError(
+                        f"Unable to inspect firewall rule for {address}: "
+                        f"{exists.stderr.strip()}"
                     )
                 self.banned_ips[address] = float(banned_at)
                 return True
@@ -101,9 +110,14 @@ class Blocker:
                     ["iptables", "-C", CHAIN, "-s", address, "-j", "DROP"],
                     check=False,
                 )
-                if exists.returncode != 0:
+                if exists.returncode == 1:
                     self._run(
                         ["iptables", "-A", CHAIN, "-s", address, "-j", "DROP"]
+                    )
+                elif exists.returncode != 0:
+                    raise RuntimeError(
+                        f"Unable to inspect firewall rule for {address}: "
+                        f"{exists.stderr.strip()}"
                     )
                 self.banned_ips[address] = time.time()
                 print(f"[blocker] Banned IP: {address}")
@@ -125,9 +139,15 @@ class Blocker:
                     ["iptables", "-C", CHAIN, "-s", address, "-j", "DROP"],
                     check=False,
                 )
-                if exists.returncode != 0:
+                if exists.returncode == 1:
                     self.banned_ips.pop(address, None)
                     return True
+                if exists.returncode != 0:
+                    print(
+                        f"[blocker] Unable to verify rule before unban for "
+                        f"{address}: {exists.stderr.strip()}"
+                    )
+                    return False
 
                 self._run(["iptables", "-D", CHAIN, "-s", address, "-j", "DROP"])
                 self.banned_ips.pop(address, None)
