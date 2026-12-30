@@ -7,6 +7,7 @@ are re-applied after restart when they are missing.
 
 import ipaddress
 import json
+import math
 import os
 import tempfile
 import time
@@ -60,7 +61,7 @@ class Unbanner:
                 payload = json.load(state_file)
         except FileNotFoundError:
             return
-        except (OSError, json.JSONDecodeError) as error:
+        except (OSError, UnicodeError, json.JSONDecodeError) as error:
             print(f"[unbanner] Could not read persisted state: {error}")
             return
 
@@ -81,6 +82,8 @@ class Unbanner:
                 ip = self._valid_ip(raw_ip)
                 count = max(0, int(record.get("count", 0)))
                 last_seen = float(record.get("last_seen", now))
+                if not math.isfinite(last_seen):
+                    continue
             except (ValueError, TypeError, OverflowError):
                 continue
 
@@ -96,6 +99,13 @@ class Unbanner:
                         None if unban_at_value is None else float(unban_at_value)
                     )
                     duration = int(record.get("duration", -1 if unban_at is None else 0))
+                    if (
+                        not math.isfinite(banned_at)
+                        or (unban_at is not None and not math.isfinite(unban_at))
+                        or (unban_at is None and duration != -1)
+                        or (unban_at is not None and duration < 0)
+                    ):
+                        continue
                 except (ValueError, TypeError, OverflowError):
                     continue
 
@@ -266,13 +276,16 @@ class Unbanner:
                 print(f"[unbanner] Unban failed for {ip}; will retry")
                 continue
 
-            self.detector.clear_flagged(ip)
+            if self.detector is not None:
+                self.detector.clear_flagged(ip)
             with self.lock:
                 current = self.active_bans.get(ip)
                 if current != state:
                     continue
                 self.active_bans.pop(ip, None)
                 self.last_seen[ip] = now
+                if ip in self.ban_counts:
+                    self.ban_counts.move_to_end(ip)
             self._persist_state()
 
             duration = state["duration"]
