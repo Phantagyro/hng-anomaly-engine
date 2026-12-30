@@ -59,7 +59,7 @@ class BaselineTests(unittest.TestCase):
         first_ip = baseline.get("198.51.100.10")
         second_ip = baseline.get("203.0.113.20")
 
-        self.assertIsNone(first_ip["ip_mean"])
+        self.assertAlmostEqual(first_ip["ip_mean"], 0.2)
         self.assertIsNotNone(second_ip["ip_mean"])
         self.assertAlmostEqual(second_ip["ip_mean"], 1.0)
 
