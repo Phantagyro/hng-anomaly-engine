@@ -111,9 +111,26 @@ class Baseline:
     def _add_ip_sample(state: dict, second: int):
         """Add one request to a sparse, second-indexed per-IP history."""
         samples = state["samples"]
+
+        # The log tail is normally chronological. Keep the hot path O(1) for
+        # repeated requests in the same second and for each new second.
+        if samples and samples[-1][0] == second:
+            sample_second, old_count = samples[-1]
+            new_count = old_count + 1
+            samples[-1] = (sample_second, new_count)
+            state["count_sum"] += 1
+            state["count_square_sum"] += new_count * new_count - old_count * old_count
+            return
+
+        if not samples or samples[-1][0] < second:
+            samples.append((second, 1))
+            state["count_sum"] += 1
+            state["count_square_sum"] += 1
+            return
+
+        # Rare out-of-order log entry: insert into its chronological position.
         positions = [sample_second for sample_second, _ in samples]
         index = bisect_left(positions, second)
-
         if index < len(samples) and samples[index][0] == second:
             sample_second, old_count = samples[index]
             new_count = old_count + 1
