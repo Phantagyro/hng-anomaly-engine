@@ -17,7 +17,9 @@ COMMAND_TIMEOUT_SECONDS = 5
 
 
 class Blocker:
-    def __init__(self):
+    def __init__(self, config: dict = None):
+        config = config or {}
+        self.max_banned_ips = max(1, int(config.get("max_active_bans", 1000)))
         self.banned_ips = {}
         self.lock = Lock()
 
@@ -56,6 +58,30 @@ class Blocker:
         if jump.returncode != 0:
             self._run(["iptables", "-I", "INPUT", "1", "-j", CHAIN])
 
+    def restore_ban(self, ip: str, banned_at: float) -> bool:
+        """Restore an active persisted ban, recreating its rule if necessary."""
+        try:
+            address = self._validate_ip(ip)
+        except ValueError:
+            return False
+
+        with self.lock:
+            try:
+                self._ensure_chain()
+                exists = self._run(
+                    ["iptables", "-C", CHAIN, "-s", address, "-j", "DROP"],
+                    check=False,
+                )
+                if exists.returncode != 0:
+                    self._run(
+                        ["iptables", "-A", CHAIN, "-s", address, "-j", "DROP"]
+                    )
+                self.banned_ips[address] = float(banned_at)
+                return True
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired, RuntimeError) as e:
+                print(f"[blocker] Failed to restore ban for {address}: {e}")
+                return False
+
     def ban(self, ip: str):
         """Add a DROP rule for one validated address to the dedicated chain."""
         try:
@@ -65,6 +91,9 @@ class Blocker:
 
         with self.lock:
             if address in self.banned_ips:
+                return False
+            if len(self.banned_ips) >= self.max_banned_ips:
+                print(f"[blocker] Active ban limit reached; refusing {address}")
                 return False
             try:
                 self._ensure_chain()
