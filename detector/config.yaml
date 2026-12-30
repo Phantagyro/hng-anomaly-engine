@@ -34,7 +34,8 @@ slack_webhook_url: "${SLACK_WEBHOOK_URL}"
 log_file: "/var/log/nginx/hng-access.log"
 audit_log_file: "/var/log/detector/audit.log"
 
-# Dashboard settings
-dashboard_host: "0.0.0.0"
+# Dashboard: bind to loopback. Expose it through an authenticated,
+# TLS-terminating reverse proxy or a private access network only.
+dashboard_host: "127.0.0.1"
 dashboard_port: 8080
 dashboard_refresh_seconds: 3
