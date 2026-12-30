@@ -31,6 +31,24 @@ class BlockerTests(unittest.TestCase):
                 call(["iptables", "-A", "HNG_ANOMALY", "-s", "192.0.2.10", "-j", "DROP"]),
             )
 
+    def test_restore_recreates_missing_rule_and_restores_timestamp(self):
+        with patch.object(self.blocker, "_run") as run:
+            run.side_effect = [
+                subprocess.CompletedProcess([], 0, "", ""),  # chain exists
+                subprocess.CompletedProcess([], 0, "", ""),  # INPUT jump exists
+                subprocess.CompletedProcess([], 1, "", "missing rule"),
+                subprocess.CompletedProcess([], 0, "", ""),  # restored
+            ]
+            self.assertTrue(self.blocker.restore_ban("192.0.2.10", 123.0))
+            self.assertEqual(self.blocker.get_banned()["192.0.2.10"], 123.0)
+
+    def test_active_ban_limit_rejects_new_firewall_rule(self):
+        blocker = Blocker({"max_active_bans": 1})
+        blocker.banned_ips["192.0.2.10"] = 123.0
+        with patch.object(blocker, "_run") as run:
+            self.assertFalse(blocker.ban("192.0.2.20"))
+            run.assert_not_called()
+
     def test_unban_deletes_only_from_dedicated_chain(self):
         with patch.object(self.blocker, "_run") as run:
             run.side_effect = [
