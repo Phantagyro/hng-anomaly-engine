@@ -60,4 +60,4 @@ jobs:
 
       - name: Test real firewall ban, restore and unban
         working-directory: detector
-        run: sudo python integration_tests/firewall.py
+        run: sudo "$(command -v python)" integration_tests/firewall.py
