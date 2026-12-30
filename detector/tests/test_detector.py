@@ -60,6 +60,54 @@ class DetectorTests(unittest.TestCase):
         self.assertAlmostEqual(ip_alerts[0][2], 0.01)
         self.assertEqual(global_alerts, [])
 
+    def test_per_ip_state_is_capped_and_oldest_ip_is_evicted(self):
+        baseline = FakeBaseline(
+            global_mean=10.0,
+            global_stddev=1.0,
+            ip_mean=None,
+            ip_stddev=None,
+            error_mean=0.1,
+        )
+        detector = Detector(
+            make_config(max_tracked_ips=2),
+            baseline,
+            lambda *args: None,
+            lambda *args: None,
+        )
+        with patch("detector.time.time", side_effect=[100.0, 101.0, 102.0]):
+            for ip in ("198.51.100.1", "198.51.100.2", "198.51.100.3"):
+                detector.record({"source_ip": ip, "status": 200})
+
+        self.assertEqual(set(detector.ip_windows), {"198.51.100.2", "198.51.100.3"})
+        self.assertEqual(detector.get_stats()["tracked_ips"], 2)
+
+    def test_callbacks_run_after_detector_lock_is_released(self):
+        holder = {}
+        callback_stats = []
+
+        def callback(*args):
+            callback_stats.append(holder["detector"].get_stats())
+
+        baseline = FakeBaseline(
+            global_mean=10.0,
+            global_stddev=1.0,
+            ip_mean=0.01,
+            ip_stddev=0.01,
+            error_mean=0.01,
+        )
+        detector = Detector(
+            make_config(),
+            baseline,
+            callback,
+            lambda *args: None,
+        )
+        holder["detector"] = detector
+
+        with patch("detector.time.time", return_value=200.0):
+            detector.record({"source_ip": "198.51.100.10", "status": 200})
+
+        self.assertEqual(len(callback_stats), 1)
+
     def test_error_surge_uses_error_fraction_and_waits_for_minimum_requests(self):
         ip_alerts = []
         baseline = FakeBaseline(
