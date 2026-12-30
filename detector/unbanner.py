@@ -41,6 +41,7 @@ class Unbanner:
         self.active_bans = OrderedDict()
 
         self.lock = Lock()
+        self.persist_lock = Lock()
         self.stop_event = Event()
         self.thread = None
         self._load_state()
@@ -107,6 +108,12 @@ class Unbanner:
                 if not self.blocker.restore_ban(ip, banned_at):
                     print(f"[unbanner] Will retry restoring firewall rule for {ip}")
 
+        self.ban_counts = OrderedDict(
+            sorted(
+                self.ban_counts.items(),
+                key=lambda item: self.last_seen.get(item[0], 0),
+            )
+        )
         self._prune_history()
         print(
             f"[unbanner] Restored {len(self.active_bans)} active bans "
@@ -137,46 +144,47 @@ class Unbanner:
 
     def _persist_state(self):
         """Atomically persist history and active-ban schedules."""
-        with self.lock:
-            self._prune_history()
-            entries = {}
-            for ip, count in self.ban_counts.items():
-                active = self.active_bans.get(ip)
-                entries[ip] = {
-                    "count": count,
-                    "last_seen": self.last_seen.get(ip, 0),
-                    "active": active is not None,
-                    "banned_at": active["banned_at"] if active else None,
-                    "unban_at": active["unban_at"] if active else None,
-                    "duration": active["duration"] if active else None,
-                }
-            payload = {"version": 1, "entries": entries}
+        with self.persist_lock:
+            with self.lock:
+                self._prune_history()
+                entries = {}
+                for ip, count in self.ban_counts.items():
+                    active = self.active_bans.get(ip)
+                    entries[ip] = {
+                        "count": count,
+                        "last_seen": self.last_seen.get(ip, 0),
+                        "active": active is not None,
+                        "banned_at": active["banned_at"] if active else None,
+                        "unban_at": active["unban_at"] if active else None,
+                        "duration": active["duration"] if active else None,
+                    }
+                payload = {"version": 1, "entries": entries}
 
-        directory = os.path.dirname(self.state_file) or "."
-        os.makedirs(directory, exist_ok=True)
-        temp_path = None
-        try:
-            with tempfile.NamedTemporaryFile(
-                mode="w",
-                encoding="utf-8",
-                dir=directory,
-                prefix=".ban-state-",
-                suffix=".tmp",
-                delete=False,
-            ) as temp_file:
-                temp_path = temp_file.name
-                os.chmod(temp_path, 0o600)
-                json.dump(payload, temp_file, separators=(",", ":"), sort_keys=True)
-                temp_file.flush()
-                os.fsync(temp_file.fileno())
-            os.replace(temp_path, self.state_file)
-        except OSError as error:
-            print(f"[unbanner] Failed to persist ban state: {error}")
-            if temp_path and os.path.exists(temp_path):
-                try:
-                    os.unlink(temp_path)
-                except OSError:
-                    pass
+            directory = os.path.dirname(self.state_file) or "."
+            temp_path = None
+            try:
+                os.makedirs(directory, exist_ok=True)
+                with tempfile.NamedTemporaryFile(
+                    mode="w",
+                    encoding="utf-8",
+                    dir=directory,
+                    prefix=".ban-state-",
+                    suffix=".tmp",
+                    delete=False,
+                ) as temp_file:
+                    temp_path = temp_file.name
+                    os.chmod(temp_path, 0o600)
+                    json.dump(payload, temp_file, separators=(",", ":"), sort_keys=True)
+                    temp_file.flush()
+                    os.fsync(temp_file.fileno())
+                os.replace(temp_path, self.state_file)
+            except OSError as error:
+                print(f"[unbanner] Failed to persist ban state: {error}")
+                if temp_path and os.path.exists(temp_path):
+                    try:
+                        os.unlink(temp_path)
+                    except OSError:
+                        pass
 
     def get_next_duration(self, ip: str) -> int:
         """Return the next backoff duration without changing stored history."""
