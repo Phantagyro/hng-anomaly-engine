@@ -14,7 +14,7 @@ Internet → Host reverse proxy → Docker Nginx → application
                               ↙      ↓       ↘
                          Firewall  Alerts  Dashboard
 
-The detector reads Nginx JSON access logs and uses rolling traffic windows and a baseline to identify unusual request patterns. Per-IP anomalies can trigger a firewall response. Global anomalies currently generate alerts only.
+The detector reads Nginx JSON access logs and uses rolling traffic windows and statistical baselines to identify unusual request patterns. Per-IP anomalies can trigger a firewall response. Global anomalies currently generate alerts only.
 
 ## Security notes
 
@@ -62,9 +62,14 @@ curl -I http://127.0.0.1:8080
 
 The dashboard endpoint should only be reachable locally unless you have configured a protected proxy.
 
-## Detection behavior
+## Detection and baseline behavior
 
-The current detector uses rolling request windows and a configurable statistical baseline. The baseline implementation and thresholds are still under review; do not treat alerts as proof of an attack or assume the current detector can mitigate distributed denial-of-service traffic.
+- The global baseline uses a rolling per-second request count. Quiet seconds are included as zero-count samples instead of being omitted.
+- Each source IP is compared with its own request-rate baseline. Its mean and variance include quiet seconds during the time it has been observed.
+- Error surges use the ratio of error responses to requests, compared with the global error-response ratio. A minimum request count avoids tightening thresholds from one or two requests.
+- Per-IP baseline state is capped and expires after inactivity. This bounds baseline memory, but it is not a complete substitute for broader state-management controls.
+
+The default baseline window is 30 minutes and the configured minimum warm-up is 10 observed seconds. The detector remains a prototype: alerts are not proof of an attack and the current global anomaly path does not mitigate distributed denial-of-service traffic.
 
 ## Firewall behavior
 
@@ -72,7 +77,7 @@ The detector creates and manages a dedicated `HNG_ANOMALY` iptables chain. It do
 
 ## Development status
 
-This is an active prototype. Tests, continuous integration, persistent ban state, bounded per-IP memory, improved baseline sampling and additional security controls are planned.
+This is an active prototype. Further work includes automated CI, persistent ban state, broader state limits, robust monitoring and controlled integration tests.
 
 ## Technical write-up
 
