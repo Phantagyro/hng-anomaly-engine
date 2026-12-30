@@ -8,7 +8,11 @@ Run as root: sudo python integration_tests/firewall.py
 """
 
 import subprocess
+import sys
 import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from blocker import Blocker, CHAIN
 
