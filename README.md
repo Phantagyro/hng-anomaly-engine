@@ -82,6 +82,18 @@ These tests do not modify the host firewall or replace integration tests in a di
 
 The default baseline window is 30 minutes and the configured minimum warm-up is 10 observed seconds. The detector remains a prototype: alerts are not proof of an attack and the current global anomaly path does not mitigate distributed denial-of-service traffic.
 
+## Runtime reliability
+
+- Active ban schedules and repeat-ban counts are written atomically to `/var/lib/detector/ban_state.json`.
+- Docker Compose mounts that path on the persistent `detector-state` volume. Do not remove that volume when recreating the detector container.
+- On startup, saved active bans are reconciled with the dedicated firewall chain. Temporary bans retain their original expiry; permanent bans remain active.
+- Failed unban operations keep their persisted schedule and are retried. The detector clears its flagged state only after the firewall reports a successful unban.
+- Detector request windows are capped at 10,000 tracked IPs and expire after one hour without activity by default. Active firewall bans are capped at 1,000 new entries.
+- Firewall and audit work runs on a bounded event queue after the detector releases its lock. Slack delivery uses a separate bounded queue.
+- The log monitor restarts `tail -F` iteratively and skips malformed or oversized log entries rather than recursively restarting or terminating the daemon.
+
+The limits above are configurable in `detector/config.yaml`. When changing the persistent state path, update the Docker volume mount as well.
+
 ## Firewall behavior
 
 The detector creates and manages a dedicated `HNG_ANOMALY` iptables chain. It does not own the rest of the host firewall. Review the chain and the host's firewall policy before enabling automatic blocking.
